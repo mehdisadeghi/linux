@@ -340,7 +340,7 @@
  *
  *	vcc-pl-supply = <&reg_aldo3>;
  */
-	vcc-pm-supply = <&reg_aldo3>;
+	vcc-pm-supply = <&reg_bldo2>;
 };
 
 &uart0 {
