@@ -27,6 +27,8 @@
 #include <linux/iopoll.h>
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
+#include <linux/completion.h>
+#include <linux/atomic.h>
 
 /* Optional VE mod clock override, set via the clk_hz module param. */
 extern unsigned long cedrus_clk_hz_override;
@@ -230,6 +232,26 @@ extern struct cedrus_dec_ops cedrus_dec_ops_mpeg2;
 extern struct cedrus_dec_ops cedrus_dec_ops_h264;
 extern struct cedrus_dec_ops cedrus_dec_ops_h265;
 extern struct cedrus_dec_ops cedrus_dec_ops_vp8;
+
+/*
+ * Shared with sunxi-venc: the encoder pre-arms cedrus_enc_inflight and
+ * waits on sunxi_venc_done. cedrus_irq signals the completion when the
+ * AVC engine asserts its done bit on the shared VE IRQ line; the
+ * captured status word lives in sunxi_venc_last_status so the encoder
+ * can detect the SUCCESS vs. DONE bits (cedrus_irq w1c-clears them
+ * before returning).
+ */
+extern atomic_t cedrus_enc_inflight;
+extern struct completion sunxi_venc_done;
+extern u32 sunxi_venc_last_status;
+
+/* VE ownership semaphore, claimed by cedrus_device_run(). */
+extern struct semaphore sunxi_ve_sem;
+extern atomic_t cedrus_dec_inflight;
+
+/* VE IRQ line masking for the poll-mode sunxi-venc encoder. */
+void sunxi_ve_irq_disable(void);
+void sunxi_ve_irq_enable(void);
 
 static inline void cedrus_write(struct cedrus_dev *dev, u32 reg, u32 val)
 {
