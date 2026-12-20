@@ -13,5 +13,6 @@ if VIDEO_SUNXI
 
 source "drivers/staging/media/sunxi/cedrus/Kconfig"
 source "drivers/staging/media/sunxi/sun6i-isp/Kconfig"
+source "drivers/staging/media/sunxi/sunxi-venc/Kconfig"
 
 endif
