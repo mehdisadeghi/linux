@@ -1009,6 +1009,29 @@
 			status = "okay";
 		};
 
+		/* H264 encode side of the shared VE. Lives in the SoC dtsi
+		 * (not the board dts) because the node is pure SoC glue:
+		 * same register block, clocks, reset and power domain as
+		 * &ve above. The duplicate unit-address with &ve is
+		 * intentional: both drivers devm_ioremap() the block
+		 * non-exclusively and share the VE IRQ via cedrus.
+		 */
+		venc: video-encoder@1c0e000 {
+			compatible = "allwinner,sunxi-venc-h264";
+			reg = <0x01c0e000 0x1000>;
+			clocks = <&ccu CLK_BUS_VE>, <&ccu CLK_VE>, <&ccu CLK_MBUS_VE>;
+			clock-names = "ahb", "mod", "ram";
+			resets = <&ccu RST_BUS_VE>;
+			power-domains = <&pck600 PD_VE>;
+			/* TODO: T527 reference uses iommus = <&mmu_aw 2 1>
+			 * (master 2, flag 1). The a523 binding defines
+			 * #iommu-cells = <2> but the meaning of the second
+			 * cell is still unconfirmed, so the specifier is
+			 * left out like on &ve until confirmed.
+			 */
+			status = "okay";
+		};
+
 		r_i2c0: i2c@7081400 {
 			compatible = "allwinner,sun55i-a523-i2c",
 				     "allwinner,sun8i-v536-i2c",
