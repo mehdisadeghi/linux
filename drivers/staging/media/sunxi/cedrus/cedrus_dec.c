@@ -18,6 +18,9 @@
 #include <media/v4l2-event.h>
 #include <media/v4l2-mem2mem.h>
 
+#include <linux/atomic.h>
+#include <linux/semaphore.h>
+
 #include "cedrus.h"
 #include "cedrus_dec.h"
 #include "cedrus_hw.h"
@@ -29,6 +32,15 @@ void cedrus_device_run(void *priv)
 	struct cedrus_run run = {};
 	struct media_request *src_req;
 	int error;
+
+	/* Claim the shared VE engine — blocks until a running encode ends. */
+	down(&sunxi_ve_sem);
+	/*
+	 * Mark decode as in-flight so cedrus_irq's stale-ctx path knows to
+	 * release the sem we just claimed. Cleared in cedrus_irq before
+	 * up().
+	 */
+	atomic_set(&cedrus_dec_inflight, 1);
 
 	run.src = v4l2_m2m_next_src_buf(ctx->fh.m2m_ctx);
 	run.dst = v4l2_m2m_next_dst_buf(ctx->fh.m2m_ctx);
