@@ -994,12 +994,19 @@
 			reg = <0x01c0e000 0x1000>, <0x03000000 0x10>;
 			interrupts = <GIC_SPI 120 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_VE>, <&ccu CLK_VE>, <&ccu CLK_MBUS_VE>;
-			/* CLK_MBUS_VE (75) == vendor CLK_VE_MBUS_GATE (ve mbus gate) */
-			clock-names = "bus_ve", "ve", "mbus_ve";
+			/* The cedrus driver consumes "ahb", "mod" and "ram";
+			 * CLK_MBUS_VE (75, == vendor CLK_VE_MBUS_GATE) serves as
+			 * the third clock.
+			 */
+			clock-names = "ahb", "mod", "ram";
 			power-domains = <&pck600 PD_VE>;
 			resets = <&ccu RST_BUS_VE>;
 			reset-names = "reset_ve";
-			status = "disabled";
+			/* TODO: add iommus once the VE master ID and the
+			 * second cell of the sun55i IOMMU specifier are
+			 * confirmed (see sun55i-iommu.c master ID notes).
+			 */
+			status = "okay";
 		};
 
 		r_i2c0: i2c@7081400 {
