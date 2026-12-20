@@ -989,6 +989,19 @@
 			#power-domain-cells = <1>;
 		};
 
+		ve: video-engine@1c0e000 {
+			compatible = "allwinner,sunxi-cedar-ve";
+			reg = <0x01c0e000 0x1000>, <0x03000000 0x10>;
+			interrupts = <GIC_SPI 120 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_VE>, <&ccu CLK_VE>, <&ccu CLK_MBUS_VE>;
+			/* CLK_MBUS_VE (75) == vendor CLK_VE_MBUS_GATE (ve mbus gate) */
+			clock-names = "bus_ve", "ve", "mbus_ve";
+			power-domains = <&pck600 PD_VE>;
+			resets = <&ccu RST_BUS_VE>;
+			reset-names = "reset_ve";
+			status = "disabled";
+		};
+
 		r_i2c0: i2c@7081400 {
 			compatible = "allwinner,sun55i-a523-i2c",
 				     "allwinner,sun8i-v536-i2c",
