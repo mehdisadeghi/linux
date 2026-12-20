@@ -293,6 +293,7 @@ struct sunxi_iommu_dev {
 	struct device *dev;
 	void __iomem *base;
 	struct clk *clk;
+	bool clk_enabled;
 	int irq;
 	u32 bypass;
 	spinlock_t iommu_lock;
@@ -1377,6 +1378,28 @@ static const struct iommu_ops sunxi_iommu_ops = {
 	}
 };
 
+static int sun55i_iommu_enable_clk(struct sunxi_iommu_dev *iommu)
+{
+	int ret;
+
+	if (iommu->clk_enabled)
+		return 0;
+
+	ret = clk_prepare_enable(iommu->clk);
+	if (!ret)
+		iommu->clk_enabled = true;
+
+	return ret;
+}
+
+static void sun55i_iommu_disable_clk(struct sunxi_iommu_dev *iommu)
+{
+	if (iommu->clk_enabled) {
+		clk_disable_unprepare(iommu->clk);
+		iommu->clk_enabled = false;
+	}
+}
+
 static int sun55i_iommu_probe(struct platform_device *pdev)
 {
 	int ret, irq;
@@ -1421,23 +1444,17 @@ static int sun55i_iommu_probe(struct platform_device *pdev)
 	}
 	pr_info("sunxi iommu: irq = %d\n", irq);
 
-	ret = devm_request_irq(dev, irq, sunxi_iommu_irq, 0,
-			       dev_name(dev), (void *)sunxi_iommu);
-	if (ret < 0) {
-		dev_dbg(dev, "Unabled to register interrupt handler\n");
-		goto err_res;
-	}
-
 	sunxi_iommu->irq = irq;
 
-	sunxi_iommu->clk = of_clk_get_by_name(dev->of_node, "iommu");
+	sunxi_iommu->clk = devm_clk_get(dev, "iommu");
 	if (IS_ERR(sunxi_iommu->clk)) {
-		sunxi_iommu->clk = NULL;
 		dev_dbg(dev, "Unable to find clock\n");
 		ret = PTR_ERR(sunxi_iommu->clk);
-		goto err_clk;
+		goto err_res;
 	}
-	clk_prepare_enable(sunxi_iommu->clk);
+	ret = sun55i_iommu_enable_clk(sunxi_iommu);
+	if (ret)
+		goto err_res;
 
 	platform_set_drvdata(pdev, sunxi_iommu);
 	sunxi_iommu->dev = dev;
@@ -1449,8 +1466,14 @@ static int sun55i_iommu_probe(struct platform_device *pdev)
 			sunxi_iommu_read(sunxi_iommu, IOMMU_VERSION_REG)) {
 		dev_err(dev, "iommu version mismatch, please check and reconfigure\n");
 
-		clk_disable_unprepare(sunxi_iommu->clk);
 		ret = -EINVAL;
+		goto err_clk;
+	}
+
+	ret = devm_request_irq(dev, irq, sunxi_iommu_irq, 0,
+			       dev_name(dev), sunxi_iommu);
+	if (ret < 0) {
+		dev_dbg(dev, "Unabled to register interrupt handler\n");
 		goto err_clk;
 	}
 
@@ -1459,8 +1482,7 @@ static int sun55i_iommu_probe(struct platform_device *pdev)
 				     dev_name(dev));
 	if (ret) {
 		dev_err(dev, "Failed to register iommu in sysfs\n");
-		clk_disable_unprepare(sunxi_iommu->clk);
-		goto err_clk;
+		goto err_irq;
 	}
 
 	ret = iommu_device_register(&sunxi_iommu->iommu, &sunxi_iommu_ops, dev);
@@ -1508,8 +1530,10 @@ err_iommu_unregister:
 	iommu_device_unregister(&sunxi_iommu->iommu);
 err_sysfs_remove:
 	iommu_device_sysfs_remove(&sunxi_iommu->iommu);
+err_irq:
+	devm_free_irq(dev, irq, sunxi_iommu);
 err_clk:
-	clk_disable_unprepare(sunxi_iommu->clk);
+	sun55i_iommu_disable_clk(sunxi_iommu);
 err_res:
 	sunxi_pgtable_free_pte_cache(iopte_cache);
 	dev_err(dev, "Failed to initialize\n");
@@ -1533,12 +1557,18 @@ static void sun55i_iommu_remove(struct platform_device *pdev)
 	sun55i_iommu_sysfs_remove(pdev);
 	iommu_device_sysfs_remove(&sunxi_iommu->iommu);
 	iommu_device_unregister(&sunxi_iommu->iommu);
+	sun55i_iommu_disable_clk(sunxi_iommu);
 	global_iommu_dev = NULL;
 }
 
 static int sun55i_iommu_suspend(struct device *dev)
 {
-	clk_disable_unprepare(global_iommu_dev->clk);
+	struct sunxi_iommu_dev *iommu = dev_get_drvdata(dev);
+
+	if (iommu->clk_enabled) {
+		disable_irq(iommu->irq);
+		sun55i_iommu_disable_clk(iommu);
+	}
 
 	return 0;
 }
@@ -1546,10 +1576,22 @@ static int sun55i_iommu_suspend(struct device *dev)
 static int sun55i_iommu_resume(struct device *dev)
 {
 	struct sunxi_iommu_dev *iommu = dev_get_drvdata(dev);
+	int ret;
 
-	clk_prepare_enable(iommu->clk);
+	if (iommu->clk_enabled)
+		return 0;
 
-	return sun55i_iommu_hw_init(iommu, NULL);
+	ret = sun55i_iommu_enable_clk(iommu);
+	if (ret)
+		return ret;
+
+	ret = sun55i_iommu_hw_init(iommu, NULL);
+	if (ret)
+		sun55i_iommu_disable_clk(iommu);
+	else
+		enable_irq(iommu->irq);
+
+	return ret;
 }
 
 static const struct dev_pm_ops sunxi_iommu_pm_ops = {
