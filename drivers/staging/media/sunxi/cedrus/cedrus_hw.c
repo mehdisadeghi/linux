@@ -230,13 +230,6 @@ static irqreturn_t cedrus_irq(int irq, void *data)
 	enum cedrus_irq_status status;
 
 	/*
-	 * If cancel_delayed_work returns false it means watchdog already
-	 * executed and finished the job.
-	 */
-	if (!cancel_delayed_work(&dev->watchdog_work))
-		return IRQ_HANDLED;
-
-	/*
 	 * Read + w1c-ack any latched AVC_STATUS bits up front. The AVC
 	 * engine asserts the shared VE IRQ line whenever it finishes an
 	 * encode; cedrus does not otherwise care about those bits.
@@ -262,6 +255,17 @@ static irqreturn_t cedrus_irq(int irq, void *data)
 			return IRQ_HANDLED;
 		}
 	}
+
+	/*
+	 * If cancel_delayed_work returns false it means watchdog already
+	 * executed and finished the job. This check must run *after* the
+	 * AVC_STATUS read/w1c and encoder hand-off above: an encoder IRQ
+	 * never arms the decode watchdog, so checking it first would make
+	 * the handler return with AVC_STATUS still latched, leaving the
+	 * shared VE IRQ line asserted (IRQ storm).
+	 */
+	if (!cancel_delayed_work(&dev->watchdog_work))
+		return IRQ_HANDLED;
 
 	ctx = v4l2_m2m_get_curr_priv(dev->m2m_dev);
 	if (!ctx) {
