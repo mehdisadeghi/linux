@@ -70,6 +70,12 @@ static int cedrus_mpeg2_setup(struct cedrus_ctx *ctx, struct cedrus_run *run)
 	/* Activate MPEG engine. */
 	cedrus_engine_enable(ctx);
 
+	/* The sun55i VE: engine_enable resets format regs. Re-apply
+	 * destination format AFTER engine_enable so SECONDARY out format
+	 * (used by MC for inter-frame ref reads) is correct.
+	 */
+	cedrus_dst_format_set(dev, &ctx->dst_fmt);
+
 	/* Set intra quantisation matrix. */
 	matrix = quantisation->intra_quantiser_matrix;
 	for (i = 0; i < 64; i++) {

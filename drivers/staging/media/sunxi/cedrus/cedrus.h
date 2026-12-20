@@ -21,7 +21,9 @@
 #include <media/v4l2-mem2mem.h>
 #include <media/videobuf2-v4l2.h>
 #include <media/videobuf2-dma-contig.h>
+#include <media/videobuf2-dma-sg.h>
 
+#include <linux/scatterlist.h>
 #include <linux/iopoll.h>
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
@@ -127,6 +129,9 @@ struct cedrus_ctx {
 
 	struct v4l2_ctrl_handler	hdl;
 	struct v4l2_ctrl		**ctrls;
+
+	/* Saved request, completed in the IRQ handler after HW finish. */
+	struct media_request		*current_req;
 
 	union {
 		struct {
@@ -248,7 +253,8 @@ static inline dma_addr_t cedrus_buf_addr(struct vb2_buffer *buf,
 					 struct v4l2_pix_format *pix_fmt,
 					 unsigned int plane)
 {
-	dma_addr_t addr = vb2_dma_contig_plane_dma_addr(buf, 0);
+	struct sg_table *sgt = vb2_dma_sg_plane_desc(buf, 0);
+	dma_addr_t addr = sg_dma_address(sgt->sgl);
 
 	return addr + (pix_fmt ? (dma_addr_t)pix_fmt->bytesperline *
 	       pix_fmt->height * plane : 0);
