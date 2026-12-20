@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: (GPL-2.0 OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/iommu/allwinner,sun55i-a523-iommu.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A523 IOMMU
+
+maintainers:
+  - Mehdi Sadeghi <mehdi@mehdix.org>
+
+description:
+  On-chip IOMMU of the Allwinner A523 (sun55iw3) SoC. It translates DMA
+  addresses for up to seven bus masters, each identified by a unique
+  master/TLB ID.
+
+properties:
+  compatible:
+    const: allwinner,sun55i-a523-iommu
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  interrupt-names:
+    const: iommu-irq
+
+  clocks:
+    maxItems: 1
+
+  clock-names:
+    const: iommu
+
+  "#iommu-cells":
+    const: 2
+    description:
+      The first cell is the master (micro-TLB) ID of the client device.
+      The second cell is a per-client flag passed to the driver; its
+      exact meaning is not documented by the vendor BSP and is pending
+      confirmation.
+
+required:
+  - compatible
+  - reg
+  - interrupts
+  - clocks
+  - "#iommu-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+      #include <dt-bindings/interrupt-controller/arm-gic.h>
+      #include <dt-bindings/interrupt-controller/irq.h>
+
+      #include <dt-bindings/clock/sun55i-a523-ccu.h>
+
+      iommu: iommu@2010000 {
+          compatible = "allwinner,sun55i-a523-iommu";
+          reg = <0x02010000 0x1000>;
+          interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
+          interrupt-names = "iommu-irq";
+          clocks = <&ccu CLK_IOMMU>;
+          clock-names = "iommu";
+          #iommu-cells = <2>;
+      };
+
+...
