@@ -99,10 +99,11 @@ void cedrus_device_run(void *priv)
 		v4l2_err(&ctx->dev->v4l2_dev,
 			 "Failed to setup decoding job: %d\n", error);
 
-	/* Complete request(s) controls if needed. */
-
-	if (src_req)
-		v4l2_ctrl_request_complete(src_req, &ctx->hdl);
+	/*
+	 * Defer request completion to the IRQ handler (after HW finishes)
+	 * so userspace poll only returns once the frame is decoded.
+	 */
+	ctx->current_req = src_req;
 
 	/* Trigger decoding if setup went well, bail out otherwise. */
 	if (!error) {
@@ -112,6 +113,9 @@ void cedrus_device_run(void *priv)
 
 		ctx->current_codec->trigger(ctx);
 	} else {
+		if (src_req)
+			v4l2_ctrl_request_complete(src_req, &ctx->hdl);
+		ctx->current_req = NULL;
 		v4l2_m2m_buf_done_and_job_finish(ctx->dev->m2m_dev,
 						 ctx->fh.m2m_ctx,
 						 VB2_BUF_STATE_ERROR);

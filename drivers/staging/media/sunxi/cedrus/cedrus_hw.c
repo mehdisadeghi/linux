@@ -88,6 +88,7 @@ void cedrus_dst_format_set(struct cedrus_dev *dev,
 	unsigned int height = fmt->height;
 	u32 chroma_size;
 	u32 reg;
+	u32 sec;
 
 	switch (fmt->pixelformat) {
 	case V4L2_PIX_FMT_NV12:
@@ -99,19 +100,34 @@ void cedrus_dst_format_set(struct cedrus_dev *dev,
 		switch (fmt->pixelformat) {
 		case V4L2_PIX_FMT_NV12:
 			reg = VE_PRIMARY_OUT_FMT_NV12;
+			sec = VE_SECONDARY_OUT_FMT_EXT_NV12;
 			break;
 		case V4L2_PIX_FMT_NV21:
 			reg = VE_PRIMARY_OUT_FMT_NV21;
+			sec = VE_SECONDARY_OUT_FMT_EXT_NV21;
 			break;
 		case V4L2_PIX_FMT_YUV420:
 			reg = VE_PRIMARY_OUT_FMT_YU12;
+			sec = VE_SECONDARY_OUT_FMT_EXT_YU12;
 			break;
 		case V4L2_PIX_FMT_YVU420:
 		default:
 			reg = VE_PRIMARY_OUT_FMT_YV12;
+			sec = VE_SECONDARY_OUT_FMT_EXT_YV12;
 			break;
 		}
-		cedrus_write(dev, VE_PRIMARY_OUT_FMT, reg);
+
+		/*
+		 * Set SECONDARY_OUT_FMT_EXT (used for inter-frame ref reads)
+		 * to match the primary format, and point CHROMA_BUF_LEN bits
+		 * 31..30 at the EXT bits. Without this the secondary defaults
+		 * to TILED_32 and ref reads interpret linear storage as tiled
+		 * = garbage motion comp on all P/B frames.
+		 */
+		cedrus_write(dev, VE_PRIMARY_OUT_FMT, reg | sec);
+
+		reg = (chroma_size / 2) | VE_SECONDARY_OUT_FMT_EXT;
+		cedrus_write(dev, VE_CHROMA_BUF_LEN, reg);
 
 		reg = chroma_size / 2;
 		cedrus_write(dev, VE_PRIMARY_CHROMA_BUF_LEN, reg);
@@ -123,11 +139,20 @@ void cedrus_dst_format_set(struct cedrus_dev *dev,
 		break;
 	case V4L2_PIX_FMT_NV12_32L32:
 	default:
+		chroma_size = ALIGN(width, 16) * ALIGN(height, 16) / 2;
+
 		reg = VE_PRIMARY_OUT_FMT_TILED_32_NV12;
 		cedrus_write(dev, VE_PRIMARY_OUT_FMT, reg);
 
-		reg = VE_SECONDARY_OUT_FMT_TILED_32_NV12;
+		reg = VE_SECONDARY_OUT_FMT_TILED_32_NV12 |
+		      VE_CHROMA_BUF_LEN_SDRT(chroma_size / 2);
 		cedrus_write(dev, VE_CHROMA_BUF_LEN, reg);
+
+		cedrus_write(dev, VE_PRIMARY_CHROMA_BUF_LEN, chroma_size / 2);
+
+		reg = VE_PRIMARY_FB_LINE_STRIDE_LUMA(ALIGN(width, 16)) |
+		      VE_PRIMARY_FB_LINE_STRIDE_CHROMA(ALIGN(width, 16));
+		cedrus_write(dev, VE_PRIMARY_FB_LINE_STRIDE, reg);
 
 		break;
 	}
@@ -165,6 +190,16 @@ static irqreturn_t cedrus_irq(int irq, void *data)
 		state = VB2_BUF_STATE_ERROR;
 	else
 		state = VB2_BUF_STATE_DONE;
+
+	/*
+	 * Complete the request AFTER HW finishes, so userspace poll
+	 * returns only once the frame is actually decoded. This prevents
+	 * the next frame's device_run from overwriting VE registers while
+	 * the current frame is still in progress.
+	 */
+	if (ctx->current_req)
+		v4l2_ctrl_request_complete(ctx->current_req, &ctx->hdl);
+	ctx->current_req = NULL;
 
 	v4l2_m2m_buf_done_and_job_finish(ctx->dev->m2m_dev, ctx->fh.m2m_ctx,
 					 state);

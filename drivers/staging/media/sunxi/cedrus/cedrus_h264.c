@@ -155,7 +155,11 @@ static int cedrus_write_frame_list(struct cedrus_ctx *ctx,
 	if (output >= 0)
 		position = output;
 	else
-		position = find_first_zero_bit(&used_dpbs, CEDRUS_H264_FRAME_NUM);
+		/* Skip position 0: the sun55i VE appears to treat sram_byte=0
+		 * in REF_LIST as "no ref" / NULL. Any ref pointing to position 0
+		 * fails MC. Reserve position 0 unused; assign from 1 upward.
+		 */
+		position = find_next_zero_bit(&used_dpbs, CEDRUS_H264_FRAME_NUM, 1);
 
 	output_buf = vb2_to_cedrus_buffer(&run->dst->vb2_buf);
 	output_buf->codec.h264.position = position;
@@ -388,7 +392,12 @@ static void cedrus_set_params(struct cedrus_ctx *ctx,
 		     VE_H264_VLD_ADDR_FIRST | VE_H264_VLD_ADDR_VALID |
 		     VE_H264_VLD_ADDR_LAST);
 
-	if (ctx->src_fmt.width > 2048) {
+	if (ctx->src_fmt.width > 2048 ||
+	    (dev->capabilities & CEDRUS_CAPABILITY_NO_SRAM)) {
+		/*
+		 * The sun55i VE has no internal SRAM for intrapred/dblk —
+		 * force MIXED_RAM (DRAM-backed) for all widths.
+		 */
 		cedrus_write(dev, VE_BUF_CTRL,
 			     VE_BUF_CTRL_INTRAPRED_MIXED_RAM |
 			     VE_BUF_CTRL_DBLK_MIXED_RAM);
@@ -551,6 +560,12 @@ static int cedrus_h264_setup(struct cedrus_ctx *ctx, struct cedrus_run *run)
 
 	cedrus_engine_enable(ctx);
 
+	/* The sun55i VE: engine_enable appears to reset format regs.
+	 * Re-apply destination format AFTER engine_enable so MC has
+	 * correct chroma/stride config for ref reads.
+	 */
+	cedrus_dst_format_set(dev, &ctx->dst_fmt);
+
 	cedrus_write(dev, VE_H264_SDROT_CTRL, 0);
 	cedrus_write(dev, VE_H264_EXTRA_BUFFER1,
 		     ctx->codec.h264.pic_info_buf_dma);
@@ -626,10 +641,13 @@ static int cedrus_h264_start(struct cedrus_ctx *ctx)
 		goto err_pic_buf;
 	}
 
-	if (ctx->src_fmt.width > 2048) {
+	if (ctx->src_fmt.width > 2048 ||
+	    (dev->capabilities & CEDRUS_CAPABILITY_NO_SRAM)) {
 		/*
 		 * Formulas for deblock and intra prediction buffer sizes
-		 * are taken from CedarX source.
+		 * are taken from CedarX source. Also allocated
+		 * unconditionally on the sun55i VE (NO_SRAM) since no
+		 * internal SRAM is available.
 		 */
 
 		ctx->codec.h264.deblk_buf_size =
