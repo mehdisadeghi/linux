@@ -1007,6 +1007,13 @@ L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	drivers/staging/media/sunxi/cedrus/
 
+ALLWINNER SUNXI VENC DRIVER
+M:	Mehdi Sadeghi <mehdi@mehdix.org>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	Documentation/devicetree/bindings/media/allwinner,sunxi-venc-h264.yaml
+F:	drivers/staging/media/sunxi/sunxi-venc/
+
 ALPHA PORT
 M:	Richard Henderson <richard.henderson@linaro.org>
 M:	Matt Turner <mattst88@gmail.com>
