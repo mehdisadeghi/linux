@@ -691,6 +691,21 @@ static const struct cedrus_variant sun50i_h616_cedrus_variant = {
 	.ve_mode_ddr	= VE_MODE_DDR_MODE_BW_256,
 };
 
+/*
+ * Allwinner sun55i SoCs (A523, T527/sun55iw3) share the "allwinner,
+ * sunxi-cedar-ve" compatible. The VE has no internal SRAM usable for
+ * decode (NO_SRAM) and runs at 792 MHz per the BSP.
+ */
+static const struct cedrus_variant sun55i_cedrus_variant = {
+	.capabilities	= CEDRUS_CAPABILITY_UNTILED |
+			  CEDRUS_CAPABILITY_MPEG2_DEC |
+			  CEDRUS_CAPABILITY_H264_DEC |
+			  CEDRUS_CAPABILITY_H265_DEC |
+			  CEDRUS_CAPABILITY_VP8_DEC |
+			  CEDRUS_CAPABILITY_NO_SRAM,
+	.mod_rate	= 792000000,
+};
+
 static const struct of_device_id cedrus_dt_match[] = {
 	{
 		.compatible = "allwinner,sun4i-a10-video-engine",
@@ -740,6 +755,10 @@ static const struct of_device_id cedrus_dt_match[] = {
 		.compatible = "allwinner,sun50i-h616-video-engine",
 		.data = &sun50i_h616_cedrus_variant,
 	},
+	{
+		.compatible = "allwinner,sunxi-cedar-ve",
+		.data = &sun55i_cedrus_variant,
+	},
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, cedrus_dt_match);
@@ -759,6 +778,18 @@ static struct platform_driver cedrus_driver = {
 	},
 };
 module_platform_driver(cedrus_driver);
+
+/*
+ * Optional VE mod clock override. When 0 (default) the per-variant
+ * mod_rate from cedrus_variant is applied. When non-zero this rate is
+ * requested instead — useful to validate the silicon ceiling above the
+ * conservative BSP value. Read at probe time only. Pass with
+ *   modprobe sunxi_cedrus clk_hz=720000000
+ */
+unsigned long cedrus_clk_hz_override;
+EXPORT_SYMBOL_GPL(cedrus_clk_hz_override);
+module_param_named(clk_hz, cedrus_clk_hz_override, ulong, 0444);
+MODULE_PARM_DESC(clk_hz, "Override VE mod clock rate in Hz (0 = use variant default)");
 
 MODULE_LICENSE("GPL v2");
 MODULE_AUTHOR("Florent Revest <florent.revest@free-electrons.com>");

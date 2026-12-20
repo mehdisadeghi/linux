@@ -279,11 +279,13 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
 		return ret;
 	}
 
-	ret = sunxi_sram_claim(dev->dev);
-	if (ret) {
-		dev_err(dev->dev, "Failed to claim SRAM\n");
+	if (!(dev->capabilities & CEDRUS_CAPABILITY_NO_SRAM)) {
+		ret = sunxi_sram_claim(dev->dev);
+		if (ret) {
+			dev_err(dev->dev, "Failed to claim SRAM\n");
 
-		return ret;
+			return ret;
+		}
 	}
 
 	dev->ahb_clk = devm_clk_get(dev->dev, "ahb");
@@ -326,11 +328,25 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
 		goto err_sram;
 	}
 
-	ret = clk_set_rate(dev->mod_clk, variant->mod_rate);
-	if (ret) {
-		dev_err(dev->dev, "Failed to set clock rate\n");
+	{
+		/* Optional VE mod clock override via the cedrus.clk_hz module
+		 * param — exported from cedrus.c. 0 = use variant default.
+		 */
+		unsigned long rate = cedrus_clk_hz_override ?
+				     cedrus_clk_hz_override :
+				     variant->mod_rate;
 
-		goto err_sram;
+		ret = clk_set_rate(dev->mod_clk, rate);
+		if (ret) {
+			dev_err(dev->dev,
+				"Failed to set VE clock rate %lu Hz: %d\n",
+				rate, ret);
+			goto err_sram;
+		}
+		dev_info(dev->dev,
+			 "VE mod clock requested %lu Hz, got %lu Hz%s\n",
+			 rate, clk_get_rate(dev->mod_clk),
+			 cedrus_clk_hz_override ? " (clk_hz override)" : "");
 	}
 
 	pm_runtime_enable(dev->dev);
@@ -339,6 +355,15 @@ int cedrus_hw_probe(struct cedrus_dev *dev)
 		if (ret)
 			goto err_pm;
 	}
+
+	/*
+	 * TODO: the T527 BSP also enables the second VE MBUS master
+	 * (VE_MBUS1, master 3, MC reference reads) via
+	 * sunxi_enable_device_iommu(3, true). The sun55i (A523) IOMMU
+	 * master IDs are not documented for the VE and the DTS iommus
+	 * property is still missing, so the extra master enable is left
+	 * out until the master ID is confirmed.
+	 */
 
 	return 0;
 
