@@ -26,6 +26,9 @@
 #include <linux/platform_device.h>
 #include <linux/workqueue.h>
 
+/* Optional VE mod clock override, set via the clk_hz module param. */
+extern unsigned long cedrus_clk_hz_override;
+
 #define CEDRUS_NAME			"cedrus"
 
 #define CEDRUS_CAPABILITY_UNTILED	BIT(0)
@@ -34,6 +37,7 @@
 #define CEDRUS_CAPABILITY_MPEG2_DEC	BIT(3)
 #define CEDRUS_CAPABILITY_VP8_DEC	BIT(4)
 #define CEDRUS_CAPABILITY_H265_10_DEC	BIT(5)
+#define CEDRUS_CAPABILITY_NO_SRAM	BIT(6)
 
 enum cedrus_irq_status {
 	CEDRUS_IRQ_NONE,
