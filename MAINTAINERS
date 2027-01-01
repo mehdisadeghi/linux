@@ -999,6 +999,12 @@ L:	linux-media@vger.kernel.org
 S:	Maintained
 F:	drivers/staging/media/sunxi/cedrus/
 
+ALLWINNER A523 CODEC DRIVER
+M:	Mehdi Sadeghi <mehdi@mehdix.org>
+L:	linux-media@vger.kernel.org
+S:	Maintained
+F:	sound/soc/sunxi/sun55i-a523-codec.c
+
 ALPHA PORT
 M:	Richard Henderson <richard.henderson@linaro.org>
 M:	Matt Turner <mattst88@gmail.com>
