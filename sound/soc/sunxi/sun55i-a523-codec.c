@@ -353,6 +353,10 @@ static int sun55i_a523_codec_prepare(struct snd_pcm_substream *substream,
 			     0x1 << DAC_TXO_INT);
 		regmap_write(map, SUN55I_A523_CODEC_DAC_CNT, 0x0);
 	} else {
+		/* Ensure the ADC digital block is enabled even if the MIC
+		 * DAPM events did not fire (e.g. switch left off). */
+		regmap_update_bits(map, SUN55I_A523_CODEC_ADC_FIFO_CTL,
+				   0x1 << ADC_DIG_EN, 0x1 << ADC_DIG_EN);
 		regmap_update_bits(map, SUN55I_A523_CODEC_ADC_FIFO_CTL,
 				   0x1 << ADC_FIFO_FLUSH, 0x1 << ADC_FIFO_FLUSH);
 		regmap_write(map, SUN55I_A523_CODEC_ADC_FIFO_STA,
@@ -610,6 +614,12 @@ static const struct snd_soc_dapm_route sun55i_a523_codec_dapm_routes[] = {
 	{ "ADC2", NULL, "MIC2N_PIN" },
 	{ "ADC3", NULL, "MIC3P_PIN" },
 	{ "ADC3", NULL, "MIC3N_PIN" },
+	/* ADC channels -> MIC widgets, so capture powers the MIC DAPM
+	 * events (PGA/ADC enable, ADC digital block). Without these routes
+	 * the MIC widgets are orphaned and ADC_DIG_EN is never set. */
+	{ "ADC1", NULL, "MIC1" },
+	{ "ADC2", NULL, "MIC2" },
+	{ "ADC3", NULL, "MIC3" },
 };
 
 static const struct snd_soc_component_driver sun55i_a523_codec_component = {
