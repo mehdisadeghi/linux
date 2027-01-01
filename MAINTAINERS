@@ -1003,6 +1003,7 @@ ALLWINNER A523 CODEC DRIVER
 M:	Mehdi Sadeghi <mehdi@mehdix.org>
 L:	linux-media@vger.kernel.org
 S:	Maintained
+F:	Documentation/devicetree/bindings/sound/allwinner,sun55i-a523-codec.yaml
 F:	sound/soc/sunxi/sun55i-a523-codec.c
 
 ALPHA PORT
